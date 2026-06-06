@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+
+    <style type="text/css">
+        body {zoom: {{ZOOM}}}
+        
+        html {
+            box-sizing: border-box;
+            min-width: 200px;
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        {{loading:prism/themes/prism-{{THEME}}.css}}
+        {{loading:markdown/{{THEME}}.css}}
+        {{loading:prism/plugins/toolbar/prism-toolbar-{{THEME}}.css}}
+        {{loading:prism/plugins/line-numbers/prism-line-numbers.css}}
+    </style>
+</head>
+
+<body class="markdown-body">
+    {{FILE}}
+    <script>
+        requestIdleCallback(()=> {
+            {{loading:prism/prism-core.min.js}}
+            {{loading:prism/prism-all-lang.min.js}}
+            {{loading:prism/prism-inline-loader.js}}
+            {{loading:prism/plugins/toolbar/prism-toolbar.min.js}}
+            {{loading:prism/plugins/show-language/prism-show-language.js}}
+            {{loading:prism/plugins/copy-to-clipboard/prism-copy-to-clipboard.js}}
+            {{loading:prism/plugins/line-numbers/prism-line-numbers.js}}
+            document.querySelectorAll('pre:not(.line-numbers)').forEach(function(pre) {
+                pre.classList.add('line-numbers');
+            });
+        
+            Prism.highlightAll();
+        },{timeout:1000});
+    </script>
+</body>
+
+</html>

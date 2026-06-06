@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>XLSX 预览</title>
+    <style>
+        html {zoom:0.6}
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            padding: 16px;
+            background: #f5f5f5;
+        }
+        #progress-container {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #fff;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+        .progress-text { font-size: 14px; color: #666; margin-bottom: 12px; }
+        .progress-bar {
+            width: 80%; max-width: 300px; height: 4px;
+            background: #eee; border-radius: 2px; overflow: hidden;
+        }
+        .progress-fill { height: 100%; background: #28a745; width: 0%; transition: width 0.3s; }
+        .progress-percent { font-size: 12px; color: #999; margin-top: 8px; }
+        
+        /* 表格样式 */
+        .sheet-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+            overflow-x: auto;
+            padding-bottom: 8px;
+        }
+        .sheet-tab {
+            padding: 8px 16px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+            white-space: nowrap;
+            font-size: 14px;
+        }
+        .sheet-tab.active {
+            background: #28a745;
+            color: #fff;
+            border-color: #28a745;
+        }
+        .sheet-content { display: none; }
+        .sheet-content.active { display: block; }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #fff;
+            font-size: 13px;
+        }
+        th, td {
+            border: 1px solid #e0e0e0;
+            padding: 8px;
+            text-align: left;
+            max-width: 300px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        th {
+            background: #f8f9fa;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        tr:nth-child(even) { background: #fafafa; }
+        td:hover { background: #f0f0f0; }
+        
+        .error { color: #e74c3c; padding: 20px; text-align: center; background: #fff; border-radius: 8px; }
+        .debug-info { font-size: 11px; color: #999; margin-top: 10px; max-width: 80%; word-break: break-all; }
+    </style>
+</head>
+
+<body>
+    <div id="progress-container">
+        <div class="progress-text" id="progress-text">正在加载表格...</div>
+        <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="progress-percent" id="progress-percent">0%</div>
+        <div class="debug-info" id="debug-info"></div>
+    </div>
+
+    <div id="content" style="display:none">
+        <div class="sheet-tabs" id="sheet-tabs"></div>
+        <div id="sheets-container"></div>
+    </div>
+
+    <script>
+        {{loading:xlsx/xlsx.core.min.js}}
+    </script>
+    <script>
+    
+        const XLSX_DATA = "{{FILE}}";
+        
+        function setProgress(percent, text) {
+            document.getElementById('progress-fill').style.width = percent + '%';
+            document.getElementById('progress-percent').textContent = percent + '%';
+            if (text) document.getElementById('progress-text').textContent = text;
+        }
+        
+        function showError(msg, debug) {
+            document.getElementById('progress-container').style.display = 'none';
+            document.getElementById('content').style.display = 'block';
+            document.getElementById('content').innerHTML = '<div class="error"><h3>出错了</h3><p>' + msg + '</p>' + 
+                (debug ? '<pre style="margin-top:10px;font-size:11px">' + debug + '</pre>' : '') + '</div>';
+        }
+        
+        function switchSheet(index) {
+            document.querySelectorAll('.sheet-tab').forEach((tab, i) => {
+                tab.classList.toggle('active', i === index);
+            });
+            document.querySelectorAll('.sheet-content').forEach((content, i) => {
+                content.classList.toggle('active', i === index);
+            });
+        }
+        
+        (function() {
+            try {
+                setProgress(5, "检查数据...");
+                
+                if (XLSX_DATA.indexOf('{{') >= 0) {
+                    showError("模板未正确替换");
+                    return;
+                }
+                
+                setProgress(20, "正在解码...");
+                const base64 = XLSX_DATA.replace(/-/g, '+').replace(/_/g, '/');
+                const binary = atob(base64);
+                
+                setProgress(40, "正在解析...");
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                
+                setProgress(60, "正在读取工作簿...");
+                const workbook = XLSX.read(bytes.buffer, { type: 'array' });
+                
+                setProgress(80, "正在生成表格...");
+                const tabsContainer = document.getElementById('sheet-tabs');
+                const sheetsContainer = document.getElementById('sheets-container');
+                
+                workbook.SheetNames.forEach((sheetName, index) => {
+                    // 创建标签
+                    const tab = document.createElement('div');
+                    tab.className = 'sheet-tab' + (index === 0 ? ' active' : '');
+                    tab.textContent = sheetName;
+                    tab.onclick = () => switchSheet(index);
+                    tabsContainer.appendChild(tab);
+                    
+                    // 创建表格内容
+                    const worksheet = workbook.Sheets[sheetName];
+                    const html = XLSX.utils.sheet_to_html(worksheet, { 
+                        editable: false,
+                        header: ''
+                    });
+                    
+                    const sheetDiv = document.createElement('div');
+                    sheetDiv.className = 'sheet-content' + (index === 0 ? ' active' : '');
+                    sheetDiv.innerHTML = '<div style="overflow-x:auto">' + html + '</div>';
+                    sheetsContainer.appendChild(sheetDiv);
+                });
+                
+                setProgress(100, "完成");
+                setTimeout(() => {
+                    document.getElementById('progress-container').style.display = 'none';
+                    document.getElementById('content').style.display = 'block';
+                }, 200);
+                
+            } catch (e) {
+                showError("解析失败", e.stack || e.message);
+            }
+        })();
+    </script>
+</body>
+
+</html>

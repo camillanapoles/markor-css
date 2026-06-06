@@ -1,0 +1,23 @@
+# 插件信息
+plugin_name: 文件预览器
+plugin_description: \
+预览各种文件\n\
+支持markdown,html,docx,xlsx,sqlite\n\
+在工具菜单或快捷工具栏内添加使用
+
+# 设置
+plugin_setting: 插件设置
+preview_settings: 预览设置
+theme: 主题
+theme_summary: 选择预览主题风格
+theme_light: 浅色
+theme_dark: 深色
+theme_auto: 跟随系统
+
+zoom: 网页缩放
+zoom_summary: 设置预览页面缩放比例
+
+about: 关于
+plugin_info: QuickPreview %s
+plugin_author: by 胧
+

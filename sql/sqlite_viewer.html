@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQLite 预览</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        html, body { 
+            height: 100%; 
+            background: #f5f5f5; 
+            overflow: hidden;
+        }
+        html{zoom:0.6}
+        
+        .page-wrapper {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header { 
+            background: #2c3e50; 
+            color: white; 
+            padding: 15px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            flex-shrink: 0;
+        }
+        
+        .top-fixed { 
+            background: #f5f5f5; 
+            padding: 15px 20px 10px 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            flex-shrink: 0;
+        }
+        
+        .query-box { 
+            background: white; 
+            padding: 15px; 
+            border-radius: 8px; 
+            margin-bottom: 15px; 
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1); 
+        }
+        
+        textarea { 
+            width: 100%; 
+            padding: 10px; 
+            border: 1px solid #ddd; 
+            border-radius: 4px; 
+            font-family: monospace; 
+            resize: vertical; 
+            font-size: 14px;
+        }
+        
+        button { 
+            padding: 8px 20px; 
+            background: #3498db; 
+            color: white; 
+            border: none; 
+            border-radius: 4px; 
+            cursor: pointer; 
+            margin-top: 10px; 
+            font-size: 14px;
+        }
+        
+        button:hover { background: #2980b9; }
+        
+        .table-tabs-wrapper {
+            width: 100%;
+            overflow: hidden;
+        }
+        
+        .table-tabs { 
+            display: flex; 
+            gap: 8px; 
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding-bottom: 8px;
+            flex-wrap: nowrap;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: thin;
+            scrollbar-color: #ccc transparent;
+        }
+        
+        .table-tabs::-webkit-scrollbar { height: 6px; }
+        .table-tabs::-webkit-scrollbar-track { background: transparent; }
+        .table-tabs::-webkit-scrollbar-thumb { background-color: #ccc; border-radius: 3px; }
+        
+        .table-tab { 
+            padding: 8px 16px; 
+            background: white; 
+            border: 1px solid #ddd; 
+            border-radius: 20px; 
+            cursor: pointer; 
+            font-size: 13px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            user-select: none;
+        }
+        
+        .table-tab:hover { background: #f0f0f0; border-color: #3498db; }
+        .table-tab.active { background: #3498db; color: white; border-color: #3498db; }
+        
+        .main { 
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        
+        .table-container {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        table { 
+            width: 100%; 
+            border-collapse: collapse; 
+            font-size: 13px; 
+        }
+        
+        th, td { 
+            padding: 12px; 
+            text-align: left; 
+            border-bottom: 1px solid #eee; 
+            max-width: 300px;  /* 限制单元格宽度 */
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        /* 关键：可点击的单元格样式 */
+        td.clickable {
+            cursor: pointer;
+            position: relative;
+        }
+        
+        td.clickable:hover {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+        
+        /* 点击提示 */
+        td.clickable::after {
+            content: '点击复制';
+            position: absolute;
+            right: 5px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 10px;
+            color: #999;
+            opacity: 0;
+            transition: opacity 0.2s;
+            background: white;
+            padding: 2px 5px;
+            border-radius: 3px;
+            border: 1px solid #ddd;
+        }
+        
+        td.clickable:hover::after {
+            opacity: 1;
+        }
+        
+        th { 
+            background: #f8f9fa; 
+            font-weight: 600; 
+            position: sticky; 
+            top: 0;
+            z-index: 10;
+        }
+        
+        tr:hover { background: #f8f9fa; }
+        .null { color: #999; font-style: italic; }
+        .blob { color: #9b59b6; }
+        
+        .loading { 
+            position: fixed; 
+            top: 0; left: 0; right: 0; bottom: 0; 
+            background: rgba(255,255,255,0.95); 
+            display: flex; 
+            flex-direction: column; 
+            justify-content: center; 
+            align-items: center; 
+            z-index: 9999; 
+        }
+        
+        .spinner { 
+            width: 40px; 
+            height: 40px; 
+            border: 3px solid #f3f3f3; 
+            border-top: 3px solid #3498db; 
+            border-radius: 50%; 
+            animation: spin 1s linear infinite; 
+        }
+        
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .error { color: #e74c3c; padding: 20px; background: #fdf2f2; border-radius: 8px; }
+        .empty-tip { color: #999; text-align: center; margin-top: 50px; font-size: 14px; }
+        
+        .result-info {
+            margin-bottom: 15px;
+            color: #666;
+            font-size: 14px;
+            padding: 10px;
+            background: white;
+            border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        /* 弹出层样式 */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .modal-overlay.show {
+            display: flex;
+            opacity: 1;
+        }
+        
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            transform: scale(0.9);
+            transition: transform 0.3s;
+        }
+        
+        .modal-overlay.show .modal-content {
+            transform: scale(1);
+        }
+        
+        .modal-header {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .modal-header h3 {
+            font-size: 16px;
+            color: #333;
+        }
+        
+        .modal-body {
+            padding: 20px;
+            overflow-y: auto;
+            flex: 1;
+        }
+        
+        .data-display {
+            background: #f8f9fa;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 15px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-break: break-all;
+            max-height: 350px;
+            overflow-y: auto;
+            color: #333;
+        }
+        
+        .modal-footer {
+            padding: 15px 20px;
+            border-top: 1px solid #eee;
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+        
+        .btn-copy {
+            padding: 10px 24px;
+            background: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .btn-copy:hover { background: #219a52; }
+        
+        .btn-copy.copied {
+            background: #95a5a6;
+        }
+        
+        .btn-secondary {
+            padding: 10px 20px;
+            background: #f5f5f5;
+            color: #666;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .btn-secondary:hover { background: #e0e0e0; }
+        
+        .info-text {
+            font-size: 12px;
+            color: #999;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="page-wrapper">
+        <div class="header">
+            <h2>SQLite 浏览器</h2>
+            <span id="db-info"></span>
+        </div>
+
+        <div class="top-fixed">
+            <div class="query-box">
+                <textarea id="sql" rows="3" placeholder="输入 SQL 查询，例如：SELECT * FROM table_name LIMIT 100"></textarea>
+                <button onclick="runCustomQuery()">执行查询</button>
+            </div>
+
+            <div class="table-tabs-wrapper">
+                <div class="table-tabs" id="table-tabs"></div>
+            </div>
+        </div>
+
+        <div class="main" id="main-content">
+            <p class="empty-tip">点击上方表名查看数据，或输入 SQL 查询<br>点击单元格可查看完整内容并复制</p>
+        </div>
+    </div>
+
+    <div id="loading" class="loading">
+        <div class="spinner"></div>
+        <div style="margin-top: 15px; color: #666;">正在加载数据库...</div>
+    </div>
+
+    <!-- 弹出层 -->
+    <div class="modal-overlay" id="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>📋 单元格数据</h3>
+            </div>
+            <div class="modal-body">
+                <div class="data-display" id="modal-data"></div>
+                <div class="info-text">
+                    列名: <span id="modal-column"></span> |
+                    类型: <span id="modal-type"></span> |
+                    长度: <span id="modal-length"></span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" onclick="closeModal()">关闭</button>
+                <button class="btn-copy" id="copy-btn" onclick="copyToClipboard()">
+                    <span>📋</span>
+                    <span id="copy-text">复制全部</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>{{loading:sql/sql-wasm.js}}</script>
+    <script>
+        const DB_DATA = "{{FILE}}";
+        let db = null;
+        let currentTable = null;
+        let allTables = [];
+        let currentCellData = '';
+        
+        async function init() {
+            try {
+                
+                const SQL = await initSqlJs({
+                    locateFile: () => {
+                        // 从 base64 文件解码为 Blob URL
+                        const base64 = atob('{{loading:sql/sql-wasm.wasm.base64}}');
+                        const bytes = new Uint8Array(base64.length);
+                        for (let i = 0; i < base64.length; i++) {
+                            bytes[i] = base64.charCodeAt(i);
+                        }
+                        const blob = new Blob([bytes], { type: 'application/wasm' });
+                        return URL.createObjectURL(blob);
+                    }
+                });
+                const base64 = DB_DATA.replace(/-/g, '+').replace(/_/g, '/');
+                const binary = atob(base64);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                
+                db = new SQL.Database(bytes);
+                
+                const result = db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");
+                allTables = result[0]?.values.map(r => r[0]) || [];
+                
+                document.getElementById('db-info').textContent = `${allTables.length} 个表`;
+                
+                const tabsContainer = document.getElementById('table-tabs');
+                allTables.forEach(name => {
+                    const tab = document.createElement('div');
+                    tab.className = 'table-tab';
+                    tab.textContent = name;
+                    tab.onclick = () => selectTable(name, tab);
+                    tabsContainer.appendChild(tab);
+                });
+                
+                document.getElementById('loading').style.display = 'none';
+            } catch (e) {
+                document.getElementById('loading').innerHTML = `<div class="error">加载失败: ${e.message}</div>`;
+            }
+        }
+        
+        function selectTable(name, element) {
+            document.querySelectorAll('.table-tab').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+            currentTable = name;
+            
+            document.getElementById('sql').value = `SELECT * FROM "${name}" LIMIT 1000`;
+            runQuery(`SELECT * FROM "${name}" LIMIT 1000`, `表: ${name}`);
+        }
+        
+        function runCustomQuery() {
+            const sql = document.getElementById('sql').value.trim();
+            if (!sql) return;
+            
+            document.querySelectorAll('.table-tab').forEach(el => el.classList.remove('active'));
+            currentTable = null;
+            
+            runQuery(sql, '查询结果');
+        }
+        
+        function showCellData(data, columnName, type) {
+            currentCellData = data;
+            
+            const modal = document.getElementById('modal');
+            const dataDisplay = document.getElementById('modal-data');
+            const columnSpan = document.getElementById('modal-column');
+            const typeSpan = document.getElementById('modal-type');
+            const lengthSpan = document.getElementById('modal-length');
+            const copyBtn = document.getElementById('copy-btn');
+            const copyText = document.getElementById('copy-text');
+            
+            dataDisplay.textContent = data === null ? 'NULL' : 
+                                      data instanceof Uint8Array ? '[BLOB 数据]' : 
+                                      String(data);
+            
+            columnSpan.textContent = columnName || '-';
+            typeSpan.textContent = type || (data === null ? 'NULL' : typeof data);
+            lengthSpan.textContent = data === null ? '0' : 
+                                     data instanceof Uint8Array ? data.length + ' bytes' :
+                                     String(data).length + ' chars';
+            
+            copyBtn.classList.remove('copied');
+            copyText.textContent = '复制全部';
+            
+            modal.classList.add('show');
+        }
+        
+        function closeModal() {
+            document.getElementById('modal').classList.remove('show');
+        }
+        
+        async function copyToClipboard() {
+            try {
+                await navigator.clipboard.writeText(currentCellData === null ? 'NULL' : String(currentCellData));
+                
+                const copyBtn = document.getElementById('copy-btn');
+                const copyText = document.getElementById('copy-text');
+                
+                copyBtn.classList.add('copied');
+                copyText.textContent = '✓ 已复制';
+                
+                setTimeout(() => {
+                    copyBtn.classList.remove('copied');
+                    copyText.textContent = '复制全部';
+                }, 2000);
+                
+            } catch (err) {
+                const textarea = document.createElement('textarea');
+                textarea.value = currentCellData === null ? 'NULL' : String(currentCellData);
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                
+                try {
+                    document.execCommand('copy');
+                    const copyBtn = document.getElementById('copy-btn');
+                    const copyText = document.getElementById('copy-text');
+                    copyBtn.classList.add('copied');
+                    copyText.textContent = '✓ 已复制';
+                    setTimeout(() => {
+                        copyBtn.classList.remove('copied');
+                        copyText.textContent = '复制全部';
+                    }, 2000);
+                } catch (e) {
+                    alert('复制失败，请手动复制');
+                }
+                
+                document.body.removeChild(textarea);
+            }
+        }
+        
+        document.getElementById('modal').addEventListener('click', function(e) {
+            if (e.target === this) closeModal();
+        });
+        
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') closeModal();
+        });
+        
+        function runQuery(sql, title) {
+            try {
+                const start = Date.now();
+                const result = db.exec(sql);
+                const ms = Date.now() - start;
+                
+                const content = document.getElementById('main-content');
+                
+                if (result.length === 0) {
+                    content.innerHTML = `<div style="background: #d4edda; color: #155724; padding: 15px; border-radius: 8px;">
+                        执行成功 (${ms}ms)<br>影响行数: ${db.getRowsModified()}
+                    </div>`;
+                    return;
+                }
+        
+                const cols = result[0].columns;
+                const rows = result[0].values;
+                
+                let html = `<div class="result-info">${title} | ${rows.length} 行 | ${ms}ms<br>
+                    <small style="color: #999;">💡 提示：点击单元格可查看完整内容并复制</small></div>`;
+                html += '<div class="table-container"><div style="overflow-x: auto;"><table><thead><tr>' + 
+                    cols.map(c => `<th>${c}</th>`).join('') + 
+                    '</tr></thead><tbody>';
+                
+                html += rows.map((row, rowIdx) => '<tr>' + row.map((cell, colIdx) => {
+                    const columnName = cols[colIdx];
+                    let displayStr, type, cellData;
+                    
+                    if (cell === null) {
+                        displayStr = 'NULL';
+                        type = 'NULL';
+                        cellData = null;
+                    } else if (cell instanceof Uint8Array) {
+                        displayStr = `[BLOB ${cell.length}b]`;
+                        type = 'BLOB';
+                        cellData = cell;
+                    } else {
+                        const str = String(cell);
+                        displayStr = str.substring(0, 50) + (str.length > 50 ? '...' : '');
+                        type = typeof cell;
+                        cellData = str;
+                    }
+                    
+                    const dataAttr = cellData === null ? 'data-null="true"' : 
+                                    cellData instanceof Uint8Array ? 'data-blob="true"' :
+                                    `data-value="${escapeHtml(String(cellData)).replace(/"/g, '&quot;')}"`;
+                    
+                    return `<td class="clickable" ${dataAttr} 
+                        onclick='showCellData(${JSON.stringify(cellData === null ? null : String(cellData))}, 
+                                            ${JSON.stringify(columnName)}, 
+                                            ${JSON.stringify(type)})'
+                        title="点击查看完整内容">${displayStr}</td>`;
+                }).join('') + '</tr>').join('');
+                
+                html += '</tbody></table></div></div>';
+                html += '<div style="height: 40px;"></div>';
+                
+                content.innerHTML = html;
+            } catch (e) {
+                document.getElementById('main-content').innerHTML = `<div class="error">错误: ${e.message}</div>`;
+            }
+        }
+        
+        function escapeHtml(text) {
+            return text.replace(/&/g, '&amp;')
+                       .replace(/</g, '&lt;')
+                       .replace(/>/g, '&gt;')
+                       .replace(/"/g, '&quot;');
+        }
+        
+        init();
+    </script>
+</body>
+
+</html>

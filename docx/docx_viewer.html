@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>DOCX 预览</title>
+    <style>
+        body {zoom: {{ZOOM}}}
+            
+        html {
+            box-sizing: border-box;
+            min-width: 200px;
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        {{loading:docx/{{THEME}}.css}}
+    </style>
+</head>
+
+<body>
+    <div id="content">{{CONTENT}}</div>
+</body>
+
+</html>
